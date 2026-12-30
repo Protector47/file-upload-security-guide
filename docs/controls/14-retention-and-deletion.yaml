@@ -1,0 +1,42 @@
+# Retention and deletion. Validated by scripts/validate_controls.py.
+domain: retention-and-deletion
+title: Retention and deletion
+guide: docs/guides/03-quarantine-and-scanning.md
+controls:
+  - id: FU-52
+    title: Retention per feature enforced by lifecycle rules
+    severity: medium
+    risk: Abandoned uploads, rejected files, and old quarantine objects pile up and hold personal data nobody tracks.
+    requirement: "Define retention per upload feature. Enforce it with storage lifecycle rules: abandoned quarantine objects within 24 hours, rejected objects within a few days."
+    verify:
+      - Run aws s3api get-bucket-lifecycle-configuration, or the GCS and Azure equivalents, and compare with the documented retention.
+    references:
+      - CWE-459
+  - id: FU-53
+    title: Deletion covers originals, derivatives, and caches
+    severity: medium
+    risk: Thumbnails, conversions, and extracted files outlive the original when deletion only removes one object.
+    requirement: Track derivatives by parent object id. On user or tenant deletion, remove the original, every derivative, and CDN cache entries.
+    verify:
+      - Delete a staging file that has thumbnails and a conversion. Confirm all objects are gone and the CDN returns 404.
+    references:
+      - CWE-459
+  - id: FU-54
+    title: Noncurrent versions and backups expire
+    severity: low
+    risk: Versioned buckets keep deleted files as noncurrent versions indefinitely unless told otherwise.
+    requirement: Set NoncurrentVersionExpiration or the equivalent. Document how backups honor deletion requests.
+    verify:
+      - Check the lifecycle config for noncurrent version rules.
+      - List object versions for a deleted staging key after the window. Expect none.
+    references:
+      - CWE-459
+  - id: FU-55
+    title: Rejected and infected samples kept in restricted evidence storage
+    severity: low
+    risk: Samples kept next to clean data can be served by mistake and widen who can read them.
+    requirement: Keep samples only in a separate evidence bucket with short retention, access limited to security, and access logging on.
+    verify:
+      - Review the evidence bucket policy, retention rule, and access logs.
+    references:
+      - CWE-284

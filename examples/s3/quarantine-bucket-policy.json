@@ -1,0 +1,87 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "DenyNonTls",
+      "Effect": "Deny",
+      "Principal": "*",
+      "Action": "s3:*",
+      "Resource": [
+        "arn:aws:s3:::example-uploads-quarantine",
+        "arn:aws:s3:::example-uploads-quarantine/*"
+      ],
+      "Condition": {
+        "Bool": {
+          "aws:SecureTransport": "false"
+        }
+      }
+    },
+    {
+      "Sid": "DenyReadExceptScanner",
+      "Effect": "Deny",
+      "Principal": "*",
+      "Action": [
+        "s3:GetObject",
+        "s3:GetObjectVersion"
+      ],
+      "Resource": "arn:aws:s3:::example-uploads-quarantine/*",
+      "Condition": {
+        "ArnNotEquals": {
+          "aws:PrincipalArn": [
+            "arn:aws:iam::111122223333:role/upload-scanner",
+            "arn:aws:iam::111122223333:role/security-responder"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "DenyWriteExceptUploadSigner",
+      "Effect": "Deny",
+      "Principal": "*",
+      "Action": "s3:PutObject",
+      "Resource": "arn:aws:s3:::example-uploads-quarantine/*",
+      "Condition": {
+        "ArnNotEquals": {
+          "aws:PrincipalArn": "arn:aws:iam::111122223333:role/upload-url-signer"
+        }
+      }
+    },
+    {
+      "Sid": "DenyWritesOutsideQuarantinePrefix",
+      "Effect": "Deny",
+      "Principal": "*",
+      "Action": "s3:PutObject",
+      "NotResource": "arn:aws:s3:::example-uploads-quarantine/quarantine/*"
+    },
+    {
+      "Sid": "DenyWrongKmsKey",
+      "Effect": "Deny",
+      "Principal": "*",
+      "Action": "s3:PutObject",
+      "Resource": "arn:aws:s3:::example-uploads-quarantine/*",
+      "Condition": {
+        "StringNotEqualsIfExists": {
+          "s3:x-amz-server-side-encryption-aws-kms-key-id": "arn:aws:kms:us-east-1:111122223333:key/00000000-0000-0000-0000-000000000000"
+        }
+      }
+    },
+    {
+      "Sid": "DenyAclChanges",
+      "Effect": "Deny",
+      "Principal": "*",
+      "Action": [
+        "s3:PutObjectAcl",
+        "s3:PutBucketAcl"
+      ],
+      "Resource": [
+        "arn:aws:s3:::example-uploads-quarantine",
+        "arn:aws:s3:::example-uploads-quarantine/*"
+      ],
+      "Condition": {
+        "ArnNotEquals": {
+          "aws:PrincipalArn": "arn:aws:iam::111122223333:role/platform-admin"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+# Authorization on download. Validated by scripts/validate_controls.py.
+domain: download-authorization
+title: Authorization on download
+guide: docs/guides/04-safe-serving.md
+controls:
+  - id: FU-45
+    title: Every download authorized server side
+    severity: critical
+    risk: Download endpoints that take a file id and return the file are the most common IDOR in upload features.
+    requirement: Check the requesting user's access to the object's owner and tenant on every download request, before issuing a URL or streaming bytes.
+    verify:
+      - With two staging test accounts in different tenants, request account A's file id as account B. Expect 404 or 403.
+      - Review the handler and confirm the lookup is scoped by tenant, not a bare id.
+    references:
+      - OWASP ASVS 5.0, V5 File Handling
+      - CWE-862
+      - CWE-639
+  - id: FU-46
+    title: Short lived download URLs issued after authorization
+    severity: high
+    risk: Permanent object URLs keep working after access is revoked and end up in chat logs and wikis.
+    requirement: Issue presigned download URLs per request with an expiry of a few minutes, only after the authorization check.
+    verify:
+      - Read the expiry in the download URL signing code.
+      - Revoke a test user's access in staging, then reuse a URL issued earlier after it expires. Expect 403.
+    references:
+      - CWE-284
+  - id: FU-47
+    title: Share links expiring, revocable, and logged
+    severity: medium
+    risk: Share links handed out as long lived presigned URLs cannot be revoked and are not tied to an audit trail.
+    requirement: Share links are random tokens with at least 128 bits of entropy that map to one object. They expire, can be revoked with immediate effect, and each use is logged. The app issues a fresh short presigned URL on each use.
+    verify:
+      - Create and revoke a share link in staging. Confirm the next request fails at once.
+      - Confirm share link use appears in the audit log with token id and object.
+    references:
+      - CWE-284
+      - CWE-639

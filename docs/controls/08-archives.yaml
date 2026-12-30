@@ -1,0 +1,50 @@
+# Archive handling. Validated by scripts/validate_controls.py.
+domain: archives
+title: Archive handling
+guide: docs/guides/06-archive-handling.md
+controls:
+  - id: FU-30
+    title: Entry paths validated before extraction
+    severity: critical
+    risk: "Zip slip: an entry named ../../etc/cron.d/job or a symlink entry writes outside the target directory."
+    requirement: Before writing anything, reject absolute paths, drive letters, .. segments with either slash, symlinks, and special files. After joining, resolve the path and confirm it is inside the target.
+    verify:
+      - Run tests/test_archive.py or port the traversal cases to your stack.
+      - Search for extractall, ZipFile.extract, and tarfile use on uploaded data. Python tarfile must use filter='data' at minimum.
+    references:
+      - OWASP File Upload Cheat Sheet
+      - CWE-22
+      - CWE-59
+  - id: FU-31
+    title: Entry count, size, and ratio limits
+    severity: high
+    risk: Zip bombs expand a few kilobytes into gigabytes. Archives with huge entry counts exhaust inodes and CPU.
+    requirement: Limit entry count, per entry size, total size, and per entry compression ratio. Check the headers first, then count real bytes while streaming because headers can lie.
+    verify:
+      - Run the ratio and size tests in tests/test_archive.py.
+      - Read the extraction config in the worker and confirm all four limits are set.
+    references:
+      - OWASP File Upload Cheat Sheet
+      - CWE-409
+  - id: FU-32
+    title: Nested and encrypted archives rejected
+    severity: medium
+    risk: Nesting multiplies expansion and hides content from scanners. Encrypted entries cannot be scanned at all.
+    requirement: Reject nested archives by extension and by magic bytes, or allow a fixed small depth with the same limits at each level. Reject encrypted entries.
+    verify:
+      - Upload a zip containing a zip renamed to .dat to staging. Expect a nested archive reject.
+    references:
+      - OWASP File Upload Cheat Sheet
+      - CWE-409
+  - id: FU-33
+    title: Extraction isolated and outputs re checked
+    severity: high
+    risk: Extracted files skip the checks the archive went through if they are written straight into shared storage.
+    requirement: Extract in an isolated worker with a disk quota and no network. Never extract into a served or shared directory. Send each extracted file through the same type check and scan as a top level upload.
+    verify:
+      - Check the worker pod spec for an emptyDir sizeLimit and egress policy.
+      - Upload a staging archive containing a disallowed type and confirm that entry is rejected.
+    references:
+      - OWASP File Upload Cheat Sheet
+      - CWE-22
+      - CWE-434

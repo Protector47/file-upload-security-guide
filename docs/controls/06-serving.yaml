@@ -1,0 +1,63 @@
+# Serving uploaded content. Validated by scripts/validate_controls.py.
+domain: serving
+title: Serving uploaded content
+guide: docs/guides/04-safe-serving.md
+controls:
+  - id: FU-21
+    title: User content served from a separate sandbox domain
+    severity: critical
+    risk: A user file rendered on the application origin runs with that origin's cookies and permissions. One HTML or SVG file becomes stored XSS.
+    requirement: Serve user content from a separate registrable domain (for example example-usercontent.net), not a subdomain of the app domain. The app's cookies are never sent to it.
+    verify:
+      - Check the host of download URLs in the browser network panel.
+      - Confirm no application cookie is scoped to a parent domain that also covers the content host.
+    references:
+      - OWASP File Upload Cheat Sheet
+      - OWASP ASVS 5.0, V5 File Handling
+      - CWE-79
+  - id: FU-22
+    title: Content-Disposition attachment by default
+    severity: high
+    risk: Files served inline are rendered by the browser. Bad filename encoding in the header allows header injection.
+    requirement: "Send Content-Disposition: attachment unless the feature needs inline display of a raster image. Build the header with an ASCII fallback and an RFC 8187 filename* value, from the cleaned display name."
+    verify:
+      - curl -sI a staging download URL and read Content-Disposition.
+      - Download a file with a non ASCII name and check the browser saves it with the right name.
+    references:
+      - OWASP File Upload Cheat Sheet
+      - RFC 6266
+      - RFC 8187
+      - CWE-113
+  - id: FU-23
+    title: nosniff and a server chosen Content-Type
+    severity: high
+    risk: Without nosniff, browsers may sniff a file into HTML or script. A Content-Type echoed from upload time is attacker chosen.
+    requirement: "Send X-Content-Type-Options: nosniff on every user content response. Set Content-Type from the stored detected type. Use application/octet-stream when in doubt."
+    verify:
+      - curl -sI a staging download and confirm both headers.
+      - Confirm that responses for html, svg, and xml types are rewritten to application/octet-stream or rejected.
+    references:
+      - OWASP File Upload Cheat Sheet
+      - CWE-79
+  - id: FU-24
+    title: CSP sandbox on user content responses
+    severity: medium
+    risk: If a file does render as a document despite the other controls, a CSP sandbox removes script and same origin access.
+    requirement: "Send Content-Security-Policy: default-src 'none'; sandbox on user content responses."
+    verify:
+      - curl -sI a staging download and confirm the header.
+      - Check the CDN or proxy does not strip it (add_header inheritance in nginx is a common cause).
+    references:
+      - OWASP File Upload Cheat Sheet
+      - CWE-79
+  - id: FU-25
+    title: Caching that cannot bypass authorization
+    severity: high
+    risk: A CDN that caches an authorized download by URL alone will serve it to the next person who asks for the same URL.
+    requirement: "Mark private downloads Cache-Control: private, no-store, or key the cache on the signed URL so each grant is distinct. Do not proxy user content through the main app origin."
+    verify:
+      - Request an authorized file through the CDN, then the same path without credentials. Expect 403.
+      - Read the CDN cache policy for the content host.
+    references:
+      - CWE-524
+      - CWE-862

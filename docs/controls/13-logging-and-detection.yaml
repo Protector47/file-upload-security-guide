@@ -1,0 +1,41 @@
+# Logging and detection. Validated by scripts/validate_controls.py.
+domain: logging-and-detection
+title: Logging and detection
+guide: docs/guides/03-quarantine-and-scanning.md
+controls:
+  - id: FU-48
+    title: Upload lifecycle events logged
+    severity: medium
+    risk: Without lifecycle events, you cannot answer who uploaded a file, who downloaded it, or when it was deleted.
+    requirement: Log URL issuance, upload completion, rejects with reason code, verdicts, downloads, shares, and deletes. Include user, tenant, object key, SHA-256, size, and detected type.
+    verify:
+      - Follow one staging upload through its life and find each event in the log store.
+    references:
+      - CWE-778
+  - id: FU-49
+    title: No file contents or signed URLs in logs
+    severity: high
+    risk: Presigned URL signatures are bearer credentials. File contents in logs move personal data to a system with wider access.
+    requirement: Strip query strings from logged storage URLs. Never log request bodies on upload routes.
+    verify:
+      - Search the log store for X-Amz-Signature, X-Goog-Signature, and sig= over the last 7 days. Expect no hits.
+    references:
+      - CWE-532
+  - id: FU-50
+    title: Alerts on abuse signals
+    severity: medium
+    risk: Probing an upload feature leaves a trail of rejects. Nobody sees it without an alert.
+    requirement: Alert on infected verdicts, spikes of type mismatch or archive limit rejects from one account, and repeated download authorization failures against other tenants' objects.
+    verify:
+      - Generate rejects from a staging test account above the threshold and confirm the alert fires and reaches the right queue.
+    references:
+      - CWE-778
+  - id: FU-51
+    title: Pipeline health monitored
+    severity: medium
+    risk: A stuck scanner either blocks every upload or, worse, gets bypassed by someone under pressure.
+    requirement: Monitor the age of the oldest pending object, signature age, and failed count. Page when pending age or signature age crosses the threshold.
+    verify:
+      - Stop the staging scanner and confirm the pending age alert pages within the set window.
+    references:
+      - CWE-778

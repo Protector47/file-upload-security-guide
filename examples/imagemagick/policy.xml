@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Baseline ImageMagick 7 policy for workers that handle untrusted images.
+  Controls: FU-28, FU-29. Deny by default, then allow the formats the product needs.
+
+  Install as the system policy.xml in the worker image (check the path with
+  "magick -list configure | grep CONFIGURE_PATH"), then confirm with
+  "magick -list policy". Always pass an explicit format prefix on input, for
+  example png:input.png, so ImageMagick does not guess the format.
+-->
+<policymap>
+  <!-- Resource limits. Tune to the worker's memory and the product's real images. -->
+  <policy domain="resource" name="memory" value="256MiB"/>
+  <policy domain="resource" name="map" value="512MiB"/>
+  <policy domain="resource" name="disk" value="1GiB"/>
+  <policy domain="resource" name="width" value="10KP"/>
+  <policy domain="resource" name="height" value="10KP"/>
+  <policy domain="resource" name="area" value="50MP"/>
+  <policy domain="resource" name="list-length" value="1"/>
+  <policy domain="resource" name="file" value="64"/>
+  <policy domain="resource" name="thread" value="2"/>
+  <policy domain="resource" name="time" value="30"/>
+
+  <!-- No external programs: Ghostscript, curl, ffmpeg and friends. -->
+  <policy domain="delegate" rights="none" pattern="*"/>
+
+  <!-- No indirect reads (@file lists) and no reads from arbitrary paths via filenames. -->
+  <policy domain="path" rights="none" pattern="@*"/>
+
+  <!-- Deny every coder and module, then allow the four raster formats. -->
+  <policy domain="module" rights="none" pattern="*"/>
+  <policy domain="coder" rights="none" pattern="*"/>
+  <policy domain="module" rights="read | write" pattern="{PNG,JPEG,GIF,WEBP}"/>
+  <policy domain="coder" rights="read | write" pattern="{PNG,JPEG,GIF,WEBP}"/>
+
+  <!-- Avoid filesystem cache surprises. -->
+  <policy domain="cache" name="memory-map" value="anonymous"/>
+  <policy domain="system" name="precision" value="6"/>
+</policymap>

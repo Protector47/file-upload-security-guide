@@ -1,0 +1,49 @@
+# Image processing. Validated by scripts/validate_controls.py.
+domain: image-processing
+title: Image processing
+guide: docs/guides/05-image-pipeline.md
+controls:
+  - id: FU-26
+    title: Images re encoded before serving
+    severity: high
+    risk: Original bytes can carry trailing data, polyglot content, or parser specific tricks. Serving them as is passes those to every viewer.
+    requirement: Decode and re encode images to a fixed output format in a worker. Serve the re encoded version and keep the original in restricted storage only if needed.
+    verify:
+      - Append a text marker to a PNG, upload it to staging, download the served version, and confirm the marker is gone.
+      - Confirm the download path never points at the original object.
+    references:
+      - OWASP File Upload Cheat Sheet
+      - CWE-434
+  - id: FU-27
+    title: Metadata stripped on re encode
+    severity: medium
+    risk: EXIF GPS coordinates, device serials, and editor comments leak personal data when images are shared.
+    requirement: Apply EXIF orientation, then drop EXIF, XMP, IPTC, and comment blocks. Keep only a color profile if the product needs it.
+    verify:
+      - Upload a staging test photo with GPS tags and run exiftool on the served version. Expect no GPS or device fields.
+    references:
+      - OWASP File Upload Cheat Sheet
+      - CWE-212
+  - id: FU-28
+    title: Pixel and frame limits checked before decode
+    severity: high
+    risk: A small file can declare huge dimensions or thousands of frames and expand to gigabytes on decode.
+    requirement: Read dimensions and frame count from the header first. Reject above a set width, height, total pixel, and frame limit. Set the library's own limits too (Pillow MAX_IMAGE_PIXELS, ImageMagick resource policy).
+    verify:
+      - Generate in a test a PNG that declares 30000 x 30000 pixels and is mostly zeros. Upload to staging and confirm rejection before full decode with worker memory flat.
+      - Read the worker config for the pixel and frame limits.
+    references:
+      - OWASP File Upload Cheat Sheet
+      - CWE-409
+      - CWE-400
+  - id: FU-29
+    title: Image library locked down and patched
+    severity: high
+    risk: Image libraries support dozens of formats and delegate to external programs. Each unused coder is attack surface.
+    requirement: With ImageMagick, ship a policy.xml that allows only the needed coders, disables delegates and indirect reads, and sets resource limits. With libvips, block untrusted operations (VIPS_BLOCK_UNTRUSTED). Track library CVEs and rebuild worker images on fixes.
+    verify:
+      - Run magick -list policy inside the worker image and compare to examples/imagemagick/policy.xml.
+      - Try to convert a format outside the allowlist in the worker. Expect a policy error.
+    references:
+      - ImageMagick security policy documentation
+      - CWE-1395

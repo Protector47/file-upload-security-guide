@@ -1,0 +1,52 @@
+# Type validation. Validated by scripts/validate_controls.py.
+domain: type-validation
+title: Type validation
+guide: docs/guides/01-reference-architecture.md
+controls:
+  - id: FU-05
+    title: Allowlist of formats per upload feature
+    severity: critical
+    risk: Features that accept any file, or block a list of bad extensions, eventually store and serve something executable or renderable as script.
+    requirement: Each upload feature declares the short list of formats it needs, in code or config next to the route. There are no denylists and no wildcard types.
+    verify:
+      - List every upload route and find its allowlist. Any route without one is a finding.
+      - Search for patterns like accept="*/*", allowedTypes = null, or extension denylists and confirm none apply to upload handling.
+    references:
+      - OWASP File Upload Cheat Sheet
+      - OWASP ASVS 5.0, V5 File Handling
+      - CWE-434
+  - id: FU-06
+    title: Type detected from content, not from the client
+    severity: high
+    risk: The extension and the Content-Type header are both set by the client. A server that trusts either will store whatever the client says the file is.
+    requirement: "Detect the type on the server from magic bytes, with a strict sniffer that only knows the allowlisted formats. Use the detected type for every later decision: storage, processing, and the Content-Type served on download."
+    verify:
+      - Upload a PNG renamed to report.pdf with Content-Type application/pdf to staging. Expect rejection or detection as PNG, never storage as a PDF.
+      - Confirm the code path that sets the download Content-Type reads the stored detected type, not the original request header.
+    references:
+      - OWASP File Upload Cheat Sheet
+      - CWE-434
+      - CWE-646
+  - id: FU-07
+    title: Extension, Content-Type, and detected type must agree
+    severity: medium
+    risk: Disagreement between the three values is a strong signal of a mislabeled or crafted file, and different components may each trust a different one.
+    requirement: Reject uploads where the extension or declared Content-Type does not match the detected type. Log the reject with a reason code.
+    verify:
+      - Run uploadguard.sniff.check_file, or your own equivalent, in unit tests over a matrix of mismatched names and types.
+      - Upload a JPEG named photo.png with Content-Type image/jpeg to staging and confirm a reject with an extension mismatch reason in the logs.
+    references:
+      - OWASP File Upload Cheat Sheet
+      - CWE-434
+  - id: FU-08
+    title: Active content rejected by default
+    severity: high
+    risk: HTML, SVG, and XML can run script when rendered. Files that start with markup can be sniffed into a document by older clients or misconfigured servers even when labeled as images.
+    requirement: Do not allow HTML, SVG, XML, or JavaScript uploads unless the feature needs them and has a reviewed serving design. Reject files whose first bytes look like markup regardless of the claimed type.
+    verify:
+      - Upload a text file that starts with <html> and is named image.png to staging. Expect rejection.
+      - Confirm validate_policy, or your config check, fails when svg or html appears in an allowlist.
+    references:
+      - OWASP File Upload Cheat Sheet
+      - CWE-79
+      - CWE-434

@@ -1,0 +1,47 @@
+# Office and PDF processing. Validated by scripts/validate_controls.py.
+domain: document-processing
+title: Office and PDF processing
+guide: docs/guides/07-document-conversion-sandbox.md
+controls:
+  - id: FU-34
+    title: Converters run in sandboxed workers
+    severity: high
+    risk: LibreOffice, Ghostscript, PDF renderers, and OCR engines parse complex untrusted formats and have a long CVE history.
+    requirement: "Run conversion and parsing in a separate worker: non root, read only root filesystem, all capabilities dropped, seccomp RuntimeDefault or stricter, no service account token, no shared volumes with the app."
+    verify:
+      - kubectl get pod <worker> -o yaml and compare the securityContext with examples/kubernetes/converter-worker.yaml.
+      - Inside the worker, confirm id is not 0 and the root filesystem is read only.
+    references:
+      - OWASP File Upload Cheat Sheet
+      - CWE-250
+  - id: FU-35
+    title: No network egress from converters
+    severity: high
+    risk: Documents can reference remote templates, linked images, and external entities. A converter with network access becomes an SSRF client inside your VPC.
+    requirement: Deny all egress from converter pods except DNS and the storage proxy. Block the cloud metadata address explicitly. Disable external entity resolution in any XML parser the worker uses.
+    verify:
+      - From a debug shell in the worker pod, curl http://169.254.169.254/ and an external host. Both must fail.
+      - Read the NetworkPolicy or security group attached to the worker.
+    references:
+      - CWE-918
+      - CWE-611
+  - id: FU-36
+    title: Hard time, memory, and output limits per job
+    severity: medium
+    risk: A document with thousands of pages or a pathological layout can keep a converter busy for hours.
+    requirement: Set a wall clock timeout, CPU and memory limits, and a page or output size cap per job. Kill the process on breach and mark the job failed.
+    verify:
+      - Submit a generated document with a page count above the cap in staging. Confirm the job is killed and the record is failed.
+    references:
+      - CWE-400
+  - id: FU-37
+    title: Macros, scripts, and embedded content disabled
+    severity: high
+    risk: Office macros, PDF JavaScript, launch actions, and embedded files run or travel with the document if a converter or viewer honors them.
+    requirement: Run converters with macros and external links disabled. Where the feature allows, serve a flattened output (PDF rendered to images, or a re written PDF) instead of the original. Strip JavaScript, launch actions, and embedded files from PDFs you redistribute.
+    verify:
+      - Check converter startup flags and profile for macro security settings.
+      - Run qpdf --qdf on a served PDF and search for /JavaScript, /Launch, and /EmbeddedFile. Expect none.
+    references:
+      - OWASP File Upload Cheat Sheet
+      - CWE-434

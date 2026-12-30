@@ -1,0 +1,38 @@
+# SVG and HTML handling. Validated by scripts/validate_controls.py.
+domain: svg-and-html
+title: SVG and HTML handling
+guide: docs/guides/04-safe-serving.md
+controls:
+  - id: FU-38
+    title: SVG rejected or rasterized
+    severity: high
+    risk: SVG is XML with script support. Served raw on any origin that matters, it is stored XSS.
+    requirement: Reject SVG by default. If users need vector uploads, rasterize to PNG in a sandboxed worker and serve the PNG.
+    verify:
+      - Upload an SVG to each staging upload route. Expect rejection or a PNG derivative.
+    references:
+      - OWASP File Upload Cheat Sheet
+      - CWE-79
+  - id: FU-39
+    title: Raw SVG only from the sandbox domain after sanitizing
+    severity: high
+    risk: Sanitizers have bypasses and XML parsers resolve external entities by default in some stacks.
+    requirement: If raw SVG must be served, sanitize with an allowlist sanitizer, parse with external entities disabled, and serve only from the sandbox domain with the CSP sandbox header and nosniff.
+    verify:
+      - Confirm the sanitizer config is an allowlist and the parser disables DTDs and external entities.
+      - curl -sI a served SVG and confirm host, CSP sandbox, and nosniff.
+    references:
+      - OWASP File Upload Cheat Sheet
+      - CWE-79
+      - CWE-611
+  - id: FU-40
+    title: User HTML never rendered on an app origin
+    severity: critical
+    risk: HTML previews on the app origin give uploaded markup the user's session.
+    requirement: Render HTML previews only from the sandbox domain inside an iframe with sandbox and without allow-same-origin, or convert to an image or PDF first.
+    verify:
+      - Find every preview feature and confirm the iframe src host and the sandbox attribute.
+      - Confirm the content host sends CSP sandbox for text/html responses.
+    references:
+      - OWASP File Upload Cheat Sheet
+      - CWE-79

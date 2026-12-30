@@ -1,0 +1,51 @@
+# Storage isolation and object keys. Validated by scripts/validate_controls.py.
+domain: storage-isolation
+title: Storage isolation and object keys
+guide: docs/guides/01-reference-architecture.md
+controls:
+  - id: FU-13
+    title: Uploads stored outside the web root with no public access
+    severity: critical
+    risk: Files under a directory the web server can serve, or in a public bucket, can be fetched by anyone and in the worst case executed by the server.
+    requirement: Store uploads in object storage or a directory the web server cannot serve. Block public access at the account and bucket level.
+    verify:
+      - Run aws s3api get-public-access-block for the bucket and account, or the GCS and Azure equivalents, and confirm all four settings are on.
+      - Request a known object anonymously with curl. Expect 403.
+    references:
+      - OWASP File Upload Cheat Sheet
+      - OWASP ASVS 5.0, V5 File Handling
+      - CWE-434
+      - CWE-552
+  - id: FU-14
+    title: Random object keys scoped by tenant
+    severity: high
+    risk: Sequential or name based keys can be guessed. Keys without a tenant segment make cross tenant mistakes easy to miss in code and in IAM.
+    requirement: Generate keys on the server with at least 128 bits of randomness and a tenant segment taken from the authenticated session, for example quarantine/<tenant>/<yyyy>/<mm>/<token>.<ext>.
+    verify:
+      - Inspect recent keys in staging and confirm the token is 32 hex characters or longer and the tenant matches the uploader.
+      - Review key generation code and confirm the tenant value is not read from the request body.
+    references:
+      - OWASP File Upload Cheat Sheet
+      - CWE-639
+  - id: FU-15
+    title: Separate quarantine and clean storage with separate roles
+    severity: high
+    risk: If the upload role can also read served files, or the app can read unscanned files, one bug skips scanning.
+    requirement: Use a quarantine bucket or container and a clean one. The upload path can write quarantine only. The scanner reads quarantine and writes clean. The app and download path read clean only.
+    verify:
+      - Use the IAM policy simulator, GCP Policy Troubleshooter, or Azure access review to check each role against both buckets.
+      - From the app role in staging, try to read a quarantine object. Expect AccessDenied.
+    references:
+      - OWASP File Upload Cheat Sheet
+      - CWE-284
+  - id: FU-16
+    title: Encryption at rest and TLS only access to storage
+    severity: medium
+    risk: Uploaded documents often contain personal data. Plain HTTP access or unencrypted volumes expose it to anyone on the path or with disk access.
+    requirement: Enable default encryption with a managed key whose policy limits decrypt to the service roles. Deny storage requests that do not use TLS.
+    verify:
+      - Run aws s3api get-bucket-encryption and confirm a KMS key, then read the key policy.
+      - Confirm the bucket policy denies requests where aws:SecureTransport is false, as in examples/s3/quarantine-bucket-policy.json.
+    references:
+      - CWE-311
+      - CWE-319

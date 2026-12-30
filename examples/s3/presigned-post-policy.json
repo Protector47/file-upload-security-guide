@@ -1,0 +1,35 @@
+{
+  "expiration": "2026-12-30T05:05:00Z",
+  "conditions": [
+    {
+      "bucket": "example-uploads-quarantine"
+    },
+    [
+      "eq",
+      "$key",
+      "quarantine/acme/2026/12/9f2c4e1b7a6d4c0e8b3f5a2d1c9e7b64.png"
+    ],
+    [
+      "eq",
+      "$Content-Type",
+      "image/png"
+    ],
+    [
+      "content-length-range",
+      1,
+      10485760
+    ],
+    {
+      "x-amz-server-side-encryption": "aws:kms"
+    },
+    {
+      "x-amz-algorithm": "AWS4-HMAC-SHA256"
+    },
+    {
+      "x-amz-credential": "AKIAEXAMPLEEXAMPLE00/20261230/us-east-1/s3/aws4_request"
+    },
+    {
+      "x-amz-date": "20261230T050000Z"
+    }
+  ]
+}

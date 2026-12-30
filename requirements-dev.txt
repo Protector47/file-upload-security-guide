@@ -1,0 +1,4 @@
+# uploadguard itself is stdlib only. These are for tests, linting, and catalog validation.
+PyYAML==6.0.3
+pytest==9.0.2
+ruff==0.17.8

@@ -1,0 +1,54 @@
+# Filename and path handling. Validated by scripts/validate_controls.py.
+domain: filename-and-path
+title: Filename and path handling
+guide: docs/guides/01-reference-architecture.md
+controls:
+  - id: FU-09
+    title: Client filename never used as a path or object key
+    severity: critical
+    risk: A filename like ../../app/config.py or a name that collides with another user's file turns an upload into overwrite or traversal.
+    requirement: Store the original filename only as display metadata. Paths and object keys come from the server. No part of the client filename is joined into a filesystem path or storage key.
+    verify:
+      - Search for request filename fields (file.filename, getOriginalFilename, req.file.originalname, IFormFile.FileName) and trace each use. None may reach open, path join, or a storage put key.
+      - Upload a file named ../../probe.txt to staging and confirm the stored key has the server format and the display name is probe.txt.
+    references:
+      - OWASP File Upload Cheat Sheet
+      - OWASP ASVS 5.0, V5 File Handling
+      - CWE-22
+      - CWE-73
+  - id: FU-10
+    title: Display names cleaned before storage
+    severity: medium
+    risk: Control characters, CR and LF, and bidi override characters in names break headers and logs and let a file named invoice<RLO>fdp.exe display as invoiceexe.pdf.
+    requirement: Normalize to NFC, keep only the last path segment, remove control and format characters including bidi overrides, replace reserved characters, trim dots and spaces, cap the length while keeping the extension, and handle Windows reserved names.
+    verify:
+      - Run the cases in tests/test_names.py, or port them to your stack.
+      - Upload names containing CRLF and U+202E to staging and check the stored value and how the UI and Content-Disposition render it.
+    references:
+      - OWASP File Upload Cheat Sheet
+      - CWE-116
+      - CWE-22
+  - id: FU-11
+    title: Server side temp paths contained and symlink safe
+    severity: high
+    risk: Processing steps that write temp files can be steered outside their work directory through crafted names or pre existing symlinks.
+    requirement: Create temp files with secure APIs (mkstemp, TemporaryDirectory) in a per job directory. Resolve every path before use and confirm it is inside the job directory. Do not follow symlinks the job did not create.
+    verify:
+      - Review worker code for a resolve and containment check before each write.
+      - Create a symlink inside a staging job directory pointing outside it, run the job, and confirm it refuses to write through the link.
+    references:
+      - OWASP File Upload Cheat Sheet
+      - CWE-22
+      - CWE-59
+  - id: FU-12
+    title: Filenames encoded in every downstream sink
+    severity: medium
+    risk: The display name shows up in admin UIs, emails, CSV exports, and log viewers. Each one is a place where it can be rendered as markup or a spreadsheet formula.
+    requirement: Encode the display name for the output context everywhere it appears. In CSV and spreadsheet exports, neutralize cells that start with =, +, -, or @.
+    verify:
+      - Upload a file whose name starts with = to staging, export the CSV report that lists uploads, and confirm the cell is neutralized.
+      - Check the admin upload list template uses context aware escaping for the name field.
+    references:
+      - CWE-116
+      - CWE-79
+      - CWE-1236

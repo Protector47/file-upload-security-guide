@@ -1,0 +1,50 @@
+# Presigned URL design. Validated by scripts/validate_controls.py.
+domain: presigned-urls
+title: Presigned URL design
+guide: docs/guides/02-presigned-uploads.md
+controls:
+  - id: FU-17
+    title: Short expiry on presigned upload URLs
+    severity: high
+    risk: A presigned URL is a bearer credential. Long lived URLs leak through logs, browser history, and support tickets and stay usable.
+    requirement: Issue upload URLs that expire in five minutes or less by default and never more than fifteen. Issue one per upload, for one key.
+    verify:
+      - Find the expiry passed to the signing call (ExpiresIn, expiration, SAS expiry) and confirm it is 900 seconds or less.
+      - On staging, wait past expiry and try the URL. Expect 403.
+    references:
+      - OWASP File Upload Cheat Sheet
+      - AWS S3 documentation, presigned URLs
+  - id: FU-18
+    title: Size bound in the signed policy
+    severity: high
+    risk: A presigned URL without a size condition lets the holder upload any size the storage service accepts, which is gigabytes.
+    requirement: Use presigned POST with a content-length-range condition, or sign Content-Length into presigned PUT URLs. Check the stored size after upload either way.
+    verify:
+      - Read the policy document or signed headers and confirm the size bound.
+      - Upload one byte over the limit using a URL issued in staging. Expect EntityTooLarge or a signature error.
+    references:
+      - OWASP File Upload Cheat Sheet
+      - AWS S3 documentation, POST policy
+  - id: FU-19
+    title: Key and Content-Type bound exactly
+    severity: high
+    risk: starts-with conditions on the key, or no key condition, let the holder write anywhere under a prefix, including over other users' files.
+    requirement: Bind the exact server generated key with an eq condition. Bind Content-Type to the type the client said it would upload. Treat the Content-Type condition as a consistency check only and sniff the object after upload.
+    verify:
+      - Review the signing code for starts-with on $key. There should be none.
+      - Using an issued form in staging, change the key field. Expect a policy error.
+    references:
+      - OWASP File Upload Cheat Sheet
+      - CWE-284
+  - id: FU-20
+    title: Uploads verified server side before use
+    severity: high
+    risk: The client saying an upload finished proves nothing. Objects can be written by other paths, partially written, or swapped.
+    requirement: Create a pending record before issuing the URL. Act on the storage event, not on a client callback. Check the object exists, matches the pending record (key, size bound, owner), and passes type detection before scanning.
+    verify:
+      - Issue a URL in staging and never upload. Confirm the record stays pending and is cleaned up by retention.
+      - Write an object into quarantine with test credentials and no pending record. Confirm the pipeline ignores it and logs it.
+    references:
+      - OWASP File Upload Cheat Sheet
+      - CWE-345
+      - CWE-862

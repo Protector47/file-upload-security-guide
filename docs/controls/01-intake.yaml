@@ -1,0 +1,52 @@
+# Intake and size limits. Validated by scripts/validate_controls.py.
+domain: intake
+title: Intake and size limits
+guide: docs/guides/01-reference-architecture.md
+controls:
+  - id: FU-01
+    title: Request body size limit at the edge
+    severity: high
+    risk: Without a limit at the proxy, a single request can fill disk or memory, or tie up a worker, before application code sees it.
+    requirement: Set a body size limit on the load balancer or reverse proxy for each upload route. Size it to the largest allowed file plus multipart overhead. Keep a much lower default for every other route.
+    verify:
+      - Read the proxy config and confirm upload routes have their own limit and the default is low (nginx client_max_body_size, ALB or API gateway payload limits).
+      - Against your own staging upload route, send a body one megabyte over the limit. Expect 413 from the proxy and no matching entry in the application log.
+    references:
+      - OWASP File Upload Cheat Sheet
+      - CWE-400
+      - CWE-770
+  - id: FU-02
+    title: Per file size limit enforced while streaming
+    severity: high
+    risk: Content-Length is client input and chunked requests have none. Code that trusts it, or buffers the whole body before checking, can be pushed past its memory limit.
+    requirement: Count bytes as they arrive and abort once the per file limit is crossed. For direct to storage uploads, enforce the same limit in the storage policy (content-length-range) and check the stored object size after upload.
+    verify:
+      - Review the upload handler and confirm it streams to a temp file or storage with a running byte count, not request.body or read() of the whole stream.
+      - On staging, send a chunked upload larger than the limit with no Content-Length. Expect rejection before the full body is read and no object left behind.
+    references:
+      - OWASP File Upload Cheat Sheet
+      - OWASP ASVS 5.0, V5 File Handling
+      - CWE-400
+  - id: FU-03
+    title: Upload rate limits and storage quotas
+    severity: medium
+    risk: An account that can upload without limit can run up storage cost, flood the scanner queue, and slow processing for every tenant.
+    requirement: Apply rate limits per user and per tenant on upload issuance and completion. Track stored bytes per tenant and enforce a quota with an alert before the hard stop.
+    verify:
+      - From a test account, script twice the per minute limit of uploads. Expect 429 after the limit and a log entry with the account id.
+      - Check that the tenant usage counter moved by the expected bytes and that an alert fires at the configured warning level.
+    references:
+      - OWASP File Upload Cheat Sheet
+      - CWE-770
+  - id: FU-04
+    title: Time, part count, and concurrency limits on upload handlers
+    severity: medium
+    risk: Slow senders and multipart bodies with thousands of parts tie up workers and parser memory long before the size limit matters.
+    requirement: Set a body read timeout, a cap on multipart parts, fields, and files per request, and a cap on concurrent uploads per user.
+    verify:
+      - Find the multipart parser config and confirm explicit limits for parts, fields, field size, and files.
+      - On staging, send a multipart request with 10,000 empty parts. Expect a fast 400 or 413, not a slow 200 or a worker restart.
+    references:
+      - OWASP File Upload Cheat Sheet
+      - CWE-400
+      - CWE-770

@@ -1,0 +1,106 @@
+# Document converter worker. Controls: FU-33 to FU-36.
+# One Job per conversion. The storage-proxy service hands the worker its input and
+# takes its output for that job only. The worker has no cloud credentials.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: doc-convert
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: convert-9f2c4e1b
+  namespace: doc-convert
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 120
+  ttlSecondsAfterFinished: 300
+  template:
+    metadata:
+      labels:
+        app: doc-converter
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # Requires gVisor on the node pool. Remove this line if you do not run it.
+      runtimeClassName: gvisor
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: converter
+          image: registry.example.com/doc-converter@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          args: ["--job-id", "9f2c4e1b", "--max-pages", "50", "--timeout", "60"]
+          env:
+            - name: STORAGE_PROXY_URL
+              value: http://storage-proxy.doc-convert.svc:8080
+            - name: HOME
+              value: /work/home
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            privileged: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 500m
+              memory: 512Mi
+              ephemeral-storage: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+              ephemeral-storage: 512Mi
+          volumeMounts:
+            - name: work
+              mountPath: /work
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: work
+          emptyDir:
+            sizeLimit: 512Mi
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 64Mi
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: doc-converter-egress
+  namespace: doc-convert
+spec:
+  podSelector:
+    matchLabels:
+      app: doc-converter
+  policyTypes: ["Ingress", "Egress"]
+  ingress: []
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: storage-proxy
+      ports:
+        - protocol: TCP
+          port: 8080
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
